@@ -198,7 +198,7 @@ cite{display:block;font-style:normal;font-size:14px;color:#ffdbe2;margin-top:4px
 .bar1{padding-top:calc(6px + var(--top))}.tabs{top:calc(56px + var(--top))}
 #toast{bottom:calc(94px + var(--bot))}
 #keep{padding:16px 20px 28px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
-#keep div{display:flex;gap:8px;margin-top:10px}#keep button{flex:1;font-size:15px;padding:8px}
+#keep div{display:flex;gap:8px;margin-top:10px}#keep button{flex:1;font-size:15px;padding:8px}#keep>button{width:100%;margin-top:10px}#bye{background:none;color:var(--soft)}
 @media(max-width:680px){
 #view .head{padding-top:calc(16px + var(--top))}
 #nav{padding-bottom:calc(6px + var(--bot))}.cta{padding-bottom:calc(16px + var(--bot))}
@@ -218,7 +218,7 @@ form h2{padding-top:calc(22px + var(--top))}.bar{padding-bottom:calc(16px + var(
 <div class="seg" id="sort" role="group" aria-label="정렬"><button data-s="old">오래 못 만난 순</button><button data-s="name">이름순</button></div>
 </div>
 <nav id="list" aria-label="그룹원"></nav>
-<div id="keep" hidden><p>기록은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p><div><button id="out">백업 저장</button><button id="in">백업 불러오기</button></div><input type="file" id="file" aria-label="백업 파일" hidden></div>
+<div id="keep" hidden><p id="how"></p><button class="main" id="sync" hidden disabled>구글 로그인으로 폰·컴 연동</button><div><button id="out">백업 저장</button><button id="in">백업 불러오기</button></div><input type="file" id="file" aria-label="백업 파일" hidden><button id="bye" hidden>로그아웃</button></div>
 </aside>
 <section id="detail" aria-label="그룹원 상세"></section>
 <section id="view" aria-label="캘린더와 기도제목"></section>
@@ -325,7 +325,9 @@ function render(){
  const at=['#calendar','#prayer'].includes(location.hash)?location.hash:'#people';
  for(const a of $('nav').children)a.getAttribute('href')===at?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
  const ready=got.m&&got.v;
- $('add').disabled=!ready||!!fail;$('keep').hidden=!local||!ready||!!fail;
+ $('add').disabled=!ready||!!fail;$('keep').hidden=!local||(!user&&(!ready||!!fail));
+ $('how').textContent=user?`${user.email} 계정으로 폰과 컴퓨터가 연동돼요.`:'기록은 이 기기에만 저장돼요. 가끔 백업해 두세요.';
+ $('sync').hidden=!FB||!!user;$('bye').hidden=!user;$('out').disabled=$('in').disabled=!ready||!!fail;
  for(const b of $('sort').children)b.setAttribute('aria-pressed',b.dataset.s===sort);
  if(!ready||fail||!members.length){
   document.body.className='none';$('detail').innerHTML='';
@@ -525,6 +527,66 @@ hot?.snapshot?.(()=>({q:$('q').value,tab,ptab,day,ym,memo,ed:ed?{kind:ed.kind,id
 const boot=d=>{if(d?.q)$('q').value=d.q;if(['visit','memo','say','info'].includes(d?.tab))tab=d.tab;if(d?.ptab==='ok')ptab='ok';if(/^\d{4}-\d\d-\d\d$/.test(d?.day)&&/^\d{4}-\d\d$/.test(d?.ym)){day=d.day;ym=d.ym}if(d?.memo){memo={...d.memo};memoBack=true}if(d?.ed)pend=d.ed;go()};
 function resume(){if(memoBack&&got.m&&got.v){memoBack=false;for(const id in memo)saveMemo(id)}if(pend&&got.m&&got.v&&!ed){const p=pend;pend=null;openForm(p.kind,p.id,p.memberId,p.v)}}
 
+// ---- 구글 로그인 동기화: Firebase 웹 설정값 (비밀번호가 아니며, 접근은 Firestore 규칙이 막는다) ----
+const FB={apiKey:'AIzaSyC6hXewVPpBISjqrV4k391FeDF7qPYsTS0',authDomain:'simbang-card.firebaseapp.com',projectId:'simbang-card',appId:'1:1046743669578:web:45f0e57d69d207faf7bfb3'};
+let cloud=null,user=null;
+function cloudDb(){
+ let pause=1500;
+ const oops=()=>toast('연동하지 못한 기록이 있어요. 목록에서 확인해 주세요.');
+ // 인터넷이 없으면 기기에 먼저 저장되고, 연결됐을 때 저절로 올라간다. 그래서 오래 기다리지 않는다
+ const soon=async p=>{
+  p.then(()=>{pause=1500},()=>{});
+  if(!navigator.onLine||!pause){p.catch(oops);return}
+  if(!await Promise.race([p.then(()=>1),new Promise(k=>setTimeout(k,pause,0))])){pause=0;p.catch(oops)}
+ };
+ const all=()=>{const o=L=>Object.fromEntries(L.map(x=>[x.id,body(x)]));return {members:o(members),visits:o(visits)}};
+ return {all,swap:d=>{
+   const old=all(),ops=[];
+   for(const c of ['members','visits']){
+    for(const id in d[c])if(!same(d[c][id],old[c][id]))ops.push([c+'/'+id,d[c][id]]);
+    for(const id in old[c])if(!d[c][id])ops.push([c+'/'+id,null]);
+   }
+   return soon(cloud.many(ops));
+  },
+  collection:c=>({onSnapshot:(f,bad)=>cloud.watch(c,f,bad)}),
+  doc:p=>({set:v=>soon(cloud.set(p,v)),update:v=>soon(cloud.update(p,v)),delete:()=>soon(cloud.del(p))})};
+}
+const flat=x=>x&&typeof x==='object'&&!Array.isArray(x)?JSON.stringify(Object.keys(x).sort().map(k=>[k,x[k]])):JSON.stringify(x);
+const same=(a,b)=>flat(a)===flat(b);
+const later=t=>{try{sessionStorage.setItem('simbang-say',t)}catch{}location.reload()};
+$('sync').addEventListener('click',async()=>{
+ try{await cloud.login()}
+ catch(e){
+  const c=String(e?.code||'');
+  if(!/popup-closed|cancelled/.test(c))toast(/blocked/.test(c)?'로그인 창이 막혔어요. 팝업을 허용하고 다시 눌러 주세요.':/network/.test(c)?'인터넷에 연결한 뒤 다시 눌러 주세요.':'로그인하지 못했어요. 다시 눌러 주세요.');
+  return;
+ }
+ $('sync').disabled=true;$('sync').textContent='연동하는 중';
+ // 이 기기에만 있던 기록을 올린다. 양쪽에 다 있으면 연동된 쪽을 남긴다
+ try{
+  const mine=db.all(),[m,v]=await Promise.all([cloud.read('members'),cloud.read('visits')]),up={members:m,visits:v},ops=[];let diff=0;
+  for(const c in mine)for(const id in mine[c]){if(!up[c][id])ops.push([c+'/'+id,mine[c][id]]);else if(!same(up[c][id],mine[c][id]))diff++}
+  await cloud.many(ops);
+  if(diff)localStorage.setItem('simbang-card-old',JSON.stringify(mine));
+  localStorage.removeItem('simbang-card');localStorage.setItem('simbang-user','1');
+  later(diff?`연동했어요. 내용이 다른 ${diff}건은 먼저 연동된 쪽을 남겼어요`:'연동했어요');
+ }catch(e){
+  await cloud.logout().catch(()=>{});
+  later(e?.code==='permission-denied'?'이 구글 계정은 쓸 수 없어요. 다른 계정으로 로그인해 주세요.':'연동하지 못했어요. 기록은 이 기기에 그대로 있어요.');
+ }
+});
+$('bye').addEventListener('click',async()=>{
+ $('bye').disabled=true;
+ if(!await Promise.race([cloud.flushed().then(()=>1),new Promise(k=>setTimeout(k,4000,0))])){$('bye').disabled=false;toast('아직 올라가지 않은 기록이 있어요. 인터넷에 연결한 뒤 로그아웃해 주세요.');return}
+ try{await cloud.logout()}catch{}
+ localStorage.removeItem('simbang-user');localStorage.removeItem('simbang-synced');later('로그아웃했어요');
+});
+// 버튼을 누르는 중에는 화면을 다시 그리지 않는다 (누르던 버튼이 사라지지 않게)
+let down=false,held=null;
+const calm=f=>{down?held=f:f()};
+addEventListener('pointerdown',()=>{down=true},true);
+for(const t of ['pointerup','pointercancel'])addEventListener(t,()=>setTimeout(()=>{down=false;const f=held;held=null;f?.()},60),true);
+
 // ---- 이 기기 저장소: claude.ai 밖에서 앱으로 쓸 때 ----
 const local=!window.claude;
 function localDb(){
@@ -556,7 +618,7 @@ $('file').addEventListener('change',async()=>{
  $('file').value='';
  if(d?.app!=='simbang-card'||!d.members||!d.visits){toast('심방카드 백업 파일이 아니에요');return}
  const old=db.all();
- try{db.swap({members:{...old.members,...d.members},visits:{...old.visits,...d.visits}});toast(`그룹원 ${Object.keys(d.members).length}명, 심방 기록 ${Object.keys(d.visits).length}건을 불러왔어요`,async()=>db.swap(old))}
+ try{await db.swap({members:{...old.members,...d.members},visits:{...old.visits,...d.visits}});toast(`그룹원 ${Object.keys(d.members).length}명, 심방 기록 ${Object.keys(d.visits).length}건을 불러왔어요`,async()=>db.swap(old))}
  catch{toast('불러오지 못했어요. 저장 공간을 확인해 주세요.')}
 });
 
@@ -565,18 +627,26 @@ let started=false;
 async function go(){
  if(started)return;started=true;render();
  const timer=setTimeout(()=>{late=true;render()},10000);
- if(local){db=localDb();dl={save:saveFile};navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js').catch(()=>{})}
+ if(local){
+  dl={save:saveFile};navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js').catch(()=>{});
+  const load=FB?import('./vendor/firebase.js').then(m=>{cloud=m.open(FB);return cloud}):null;
+  if(load&&localStorage.getItem('simbang-user')){
+   try{user=await (await load).user();if(user)db=cloudDb();else{localStorage.removeItem('simbang-user');db=localDb();toast('로그인이 풀렸어요. 목록 아래에서 다시 로그인해 주세요.')}}
+   catch{fail='연동 기능을 불러오지 못했어요. 인터넷을 확인하고 앱을 다시 열어 주세요.'}
+  }else{db=localDb();load?.then(()=>{$('sync').disabled=false}).catch(()=>{})}
+  const t=sessionStorage.getItem('simbang-say');if(t){sessionStorage.removeItem('simbang-say');toast(t)}
+ }
  else try{db=await window.claude.use('db')}catch{db=null}
- if(!db){clearTimeout(timer);fail='저장소에 연결할 수 없어요. Claude에 로그인한 상태로 claude.ai에서 이 페이지를 열어 주세요.';render();return}
+ if(!db){clearTimeout(timer);fail=fail||'저장소에 연결할 수 없어요. Claude에 로그인한 상태로 claude.ai에서 이 페이지를 열어 주세요.';render();return}
  if(!local)window.claude.use('downloads').then(x=>{dl=x;if(location.hash==='#calendar')render()}).catch(()=>{});
- const live={};
+ const live={},seen=user&&localStorage.getItem('simbang-synced');
  const sub=(col,k,put)=>db.collection(col).onSnapshot(s=>{
   // 빈 캐시는 "기록 없음"이 아니므로 서버 응답을 기다린다
-  if(s.metadata.fromCache&&s.empty&&!got[k])return;
+  if(s.metadata.fromCache&&s.empty&&!got[k]&&!seen)return;
   put(s.docs.map(d=>({...d.data(),id:d.id})));got[k]=1;
   if(!s.metadata.fromCache)live[k]=1;
-  if(live.m&&live.v){clearTimeout(timer);late=false}
-  render();resume();
+  if(live.m&&live.v){clearTimeout(timer);late=false;if(user)localStorage.setItem('simbang-synced','1')}
+  calm(()=>{render();resume()});
  },()=>{clearTimeout(timer);fail='기록과의 연결이 끊어졌어요. 페이지를 새로 열어 주세요.';render()});
  sub('members','m',x=>members=x);
  sub('visits','v',x=>visits=x);
