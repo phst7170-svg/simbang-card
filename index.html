@@ -191,7 +191,10 @@ button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 input,textarea,select,button{margin-inline:0}
 input[type=date],input[type=time],input[type=search]{-webkit-appearance:none;appearance:none}
 input::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
-aside .head{padding-top:calc(22px + var(--top))}#view .head{padding-top:calc(18px + var(--top))}
+aside::before{content:"";display:block;position:sticky;top:0;height:var(--top);background:var(--wine);z-index:3}
+aside .head{position:static;padding:22px 20px 4px}aside .find{position:sticky;top:var(--top);padding:12px 20px 14px}.find #q{margin-top:0}
+blockquote{margin:14px 0 0;font-size:15px;line-height:1.65}blockquote b{color:var(--rib);font-weight:600}
+cite{display:block;font-style:normal;font-size:14px;color:#ffdbe2;margin-top:4px}.gift{text-wrap:balance;font-size:14px;color:#ffdbe2;margin-top:10px;padding-top:10px;border-top:1px solid #ffffff2e}#view .head{padding-top:calc(18px + var(--top))}
 .bar1{padding-top:calc(6px + var(--top))}.tabs{top:calc(56px + var(--top))}
 #toast{bottom:calc(94px + var(--bot))}
 #keep{padding:16px 20px 28px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
@@ -208,6 +211,9 @@ form h2{padding-top:calc(22px + var(--top))}.bar{padding-bottom:calc(16px + var(
 <aside>
 <div class="head">
 <div class="line"><div><h1>2그룹 심방카드</h1><p id="sum">불러오는 중</p></div><button id="add" disabled>추가</button></div>
+<blockquote><p>유월절 전에 예수께서 자기가 세상을 떠나 아버지께로 돌아가실 때가 이른 줄 아시고 세상에 있는 <b>자기 사람들</b>을 사랑하시되 끝까지 사랑하시니라</p><cite>요한복음 13장 1절</cite><p class="gift">내가 원하는 입맛대로의 사람이 아닌, 하나님께서 선물해주신 사람들</p></blockquote>
+</div>
+<div class="head find">
 <input type="search" id="q" placeholder="이름, 연락처, 메모 검색" aria-label="검색">
 <div class="seg" id="sort" role="group" aria-label="정렬"><button data-s="old">오래 못 만난 순</button><button data-s="name">이름순</button></div>
 </div>
