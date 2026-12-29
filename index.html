@@ -509,24 +509,27 @@ ${v.note||''}
 
 🙏 기도제목
 ${lines(v).map(t=>'- '+t).join('\n')}`};
-// ---- 예배 참석: 가장 최근 토 · 일을 visits 에 memberId 'att' 한 건으로 저장한다 ----
+// ---- 예배 참석: 이번 주(월~일)의 토 · 일을 visits 에 memberId 'att' 한 건으로 저장한다 ----
 const WOR=[['sat','뉴송',0],['sun','주일5부',1]];
-const satOn=add=>{const n=num(today());return new Date((n-(n+5)%7+add)*864e5).toISOString().slice(0,10)};
-const attOf=()=>visits.find(v=>v.id==='att-'+satOn(0));
+// back: 보고 탭에서 지난 주말을 보는 중이면 1
+let back=0;
+addEventListener('hashchange',()=>{back=0});
+const satOn=(add,w=0)=>new Date((num(monday())+5+add-7*w)*864e5).toISOString().slice(0,10);
+const attOf=(w=0)=>visits.find(v=>v.id==='att-'+satOn(0,w));
 const byName=()=>[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko'));
-const came=k=>byName().filter(m=>attOf()?.[k]?.includes(m.id));
-const attText=()=>'[2그룹 예배 참석 보고]\n\n'+WOR.map(([k,name,add])=>{const L=came(k);return `▪ ${name} ${short(satOn(add))}\nTotal ${L.length}명${L.length?'\n'+L.map(m=>m.name).join(', '):''}`}).join('\n\n');
-const attBox=()=>members.length?`<section class="att"><h3>예배 참석</h3>${WOR.map(([k,name,add])=>`<div class="line"><div><b>${name}</b><p>${esc(short(satOn(add)))}</p></div><b>Total ${came(k).length}명</b></div><div class="chk" role="group" aria-label="${name} 참석">${byName().map(m=>`<button data-att="${k}" data-m="${esc(m.id)}" data-k="att-${k}-${esc(m.id)}" aria-pressed="${!!attOf()?.[k]?.includes(m.id)}">${esc(m.name)}</button>`).join('')}</div>`).join('')}<button class="wide1 one" style="margin-top:18px" data-ac="1" data-k="ac">${I.copy}참석 보고 복사</button></section>`:'';
+const came=k=>byName().filter(m=>attOf(back)?.[k]?.includes(m.id));
+const attText=()=>'[2그룹 예배 참석 보고]\n\n'+WOR.map(([k,name,add])=>{const L=came(k);return `▪ ${name} ${short(satOn(add,back))}\nTotal ${L.length}명${L.length?'\n'+L.map(m=>m.name).join(', '):''}`}).join('\n\n');
+const attBox=()=>members.length?`<section class="att"><div class="line"><h3>${back?'지난 주말':'이번 주말'} 예배 참석</h3><button data-back="1" data-k="back">${back?'이번 주말 보기':'지난 주말 보기'}</button></div>${WOR.map(([k,name,add])=>`<div class="line"><div><b>${name}</b><p>${esc(short(satOn(add,back)))}</p></div><b>Total ${came(k).length}명</b></div><div class="chk" role="group" aria-label="${name} 참석">${byName().map(m=>`<button data-att="${k}" data-m="${esc(m.id)}" data-k="att-${k}-${esc(m.id)}" aria-pressed="${!!attOf(back)?.[k]?.includes(m.id)}">${esc(m.name)}</button>`).join('')}</div>`).join('')}<button class="wide1 one" style="margin-top:18px" data-ac="1" data-k="ac">${I.copy}참석 보고 복사</button></section>`:'';
 // 여러 명을 빠르게 눌러도 빠지지 않게 화면부터 바꾸고 저장한다
-async function attSave(id,want){
- const day=satOn(0),old=attOf(),v={sat:[],sun:[],...old,id:'att-'+day,memberId:'att',date:day,at:Date.now()};
+async function attSave(id,want,w=0){
+ const day=satOn(0,w),old=attOf(w),v={sat:[],sun:[],...old,id:'att-'+day,memberId:'att',date:day,at:Date.now()};
  for(const k in want)v[k]=[...v[k].filter(x=>x!==id),...(want[k]?[id]:[])];
  visits=[...visits.filter(x=>x!==old),v];render();
  try{await db.doc('visits/'+v.id).set(body(v))}
  catch(e){visits=[...visits.filter(x=>x.id!==v.id),...(old?[old]:[])];render();throw e}
 }
-const attend=(k,id)=>attSave(id,{[k]:!attOf()?.[k]?.includes(id)}).catch(()=>toast('저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'));
-// 심방 기록 창의 체크 칸: 심방 날짜와 상관없이 보고 탭과 같은 주말, 같은 기록을 쓴다
+const attend=(k,id)=>attSave(id,{[k]:!attOf(back)?.[k]?.includes(id)},back).catch(()=>toast('저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'));
+// 심방 기록 창의 체크 칸: 심방 날짜와 상관없이 늘 이번 주말, 보고 탭과 같은 기록을 쓴다
 const picks=()=>$('att')&&!$('att').hidden?Object.fromEntries([...$('att').querySelectorAll('button')].map(b=>[b.dataset.p,b.getAttribute('aria-pressed')==='true'])):null;
 function showAtt(){
  const a=$('att'),id=ed.memberId;if(!a)return;
@@ -580,6 +583,7 @@ $('view').addEventListener('click',e=>{
  else if(d.x)drop(b);
  else if(d.re){const v=visits.find(x=>x.id===d.re);if(v)openForm('report',v.id,v.memberId,v.report?null:{report:draft(v)});else if(mem(d.re))openForm('status',d.re,d.re,fresh(mem(d.re))?null:{report:draft({memberId:d.re,date:today(),place:'아직 심방 전'})})}
  else if(d.att)attend(d.att,d.m);
+ else if(d.back){back=back?0:1;reports()}
  else if(d.ac)copyText(attText(),'참석 보고를 복사했어요');
  else if(d.rc)copyText((visits.find(x=>x.id===d.rc)||mem(d.rc))?.report||'','보고를 복사했어요');
  else if(d.ra)copyText('[2그룹 심방 보고]\n\n'+[...reported().filter(v=>v.report&&v.date>=monday()).map(v=>v.report),...notYet().map(fresh).filter(Boolean)].join('\n\n──────────\n\n'),'이번 주 보고를 모두 복사했어요');
