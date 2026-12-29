@@ -202,7 +202,7 @@ input::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
 aside::before{content:"";display:block;position:sticky;top:0;height:var(--top);background:var(--wine);z-index:3}
 aside .head{position:static;padding:22px 20px 4px}aside .find{position:sticky;top:var(--top);padding:12px 20px 14px}.find #q{margin-top:0}
 blockquote{margin:14px 0 0;font-size:15px;line-height:1.65}blockquote b{color:var(--rib);font-weight:600}
-cite{display:block;font-style:normal;font-size:14px;color:#ffdbe2;margin-top:4px}.gift{text-wrap:balance;font-size:14px;color:#ffdbe2;margin-top:10px;padding-top:10px;border-top:1px solid #ffffff2e}#view .head{padding-top:calc(18px + var(--top))}
+cite{display:block;font-style:normal;font-size:14px;color:#ffdbe2;margin-top:4px}blockquote p{white-space:pre-line;overflow-wrap:anywhere}#edhead{margin-left:auto;flex:none;background:#ffffff1f;color:#fff;font-size:14px;padding:0 14px;min-height:44px}.gift{text-wrap:balance;font-size:14px;color:#ffdbe2;margin-top:10px;padding-top:10px;border-top:1px solid #ffffff2e}#view .head{padding-top:calc(18px + var(--top))}
 .bar1{padding-top:calc(6px + var(--top))}.tabs{top:calc(56px + var(--top))}
 #toast{bottom:calc(94px + var(--bot))}
 #keep{padding:16px 20px 28px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
@@ -219,7 +219,7 @@ form h2{padding-top:calc(22px + var(--top))}.bar{padding-bottom:calc(16px + var(
 <aside>
 <div class="head">
 <div class="line"><div><h1>2그룹 심방카드</h1><p id="sum">불러오는 중</p></div><button id="add" disabled>추가</button></div>
-<blockquote><p>유월절 전에 예수께서 자기가 세상을 떠나 아버지께로 돌아가실 때가 이른 줄 아시고 세상에 있는 <b>자기 사람들</b>을 사랑하시되 끝까지 사랑하시니라</p><cite>요한복음 13장 1절</cite><p class="gift">내가 원하는 입맛대로의 사람이 아닌, 하나님께서 선물해주신 사람들</p></blockquote>
+<blockquote><p id="hw">유월절 전에 예수께서 자기가 세상을 떠나 아버지께로 돌아가실 때가 이른 줄 아시고 세상에 있는 <b>자기 사람들</b>을 사랑하시되 끝까지 사랑하시니라</p><div class="line"><cite id="hc">요한복음 13장 1절</cite><button id="edhead" aria-label="말씀과 설명 수정" disabled>수정</button></div><p class="gift" id="hg">내가 원하는 입맛대로의 사람이 아닌, 하나님께서 선물해주신 사람들</p></blockquote>
 </div>
 <div class="head find">
 <input type="search" id="q" placeholder="이름, 연락처, 메모 검색" aria-label="검색">
@@ -255,10 +255,20 @@ const F={
  visit:[['date','날짜','date',0,''],['time','시간','time',0,''],['place','장소·방법','text',1,'예: 집, 카페, 전화'],['prep','물어볼 것','area',1,'만나기 전에 준비한 질문'],['note','특이사항','area',1,'나눈 이야기, 근황, 기억할 점'],['prayer','기도제목','area',1,'한 줄에 하나씩 적으면 따로 체크할 수 있어요']],
  quiet:[['date','날짜','date',0,''],['time','시간','time',0,''],['place','장소','text',1,''],['word','말씀','area',1,'예: 요한복음 13장 1절'],['note','묵상','area',1,'깨달은 점, 적용할 점'],['prayer','기도제목','area',1,'한 줄에 하나씩 적으면 따로 체크할 수 있어요']],
  report:[['report','보고 내용','area',1,'']],status:[['report','보고 내용','area',1,'']],
+ head:[['word','말씀','area',1,'목록 위에 늘 보일 말씀'],['cite','성경 구절','text',1,'예: 요한복음 13장 1절'],['gift','설명','area',1,'그룹원을 생각하며 적는 한마디']],
  trip:[['date','출국 날짜 (한국)','date',0,''],['time','출국 시간','time',0,''],['until','귀국 날짜 (한국)','date',0,''],['utime','귀국 시간','time',0,''],['worship','드릴 예배 (한국 요일과 시각, 한 줄에 하나)','area',1,'예: 토 17:00 예배 이름 https://유튜브주소']]
 };
 // 개인 묵상은 visits 에 이 memberId 로 함께 저장한다 (연동과 백업에 그대로 포함된다)
 const ME='me';
+// 첫 화면 말씀과 설명은 visits 에 'head' 한 건으로 저장하고, 없으면 처음 문구를 보여 준다
+let head=null;
+const HW=$('hw').innerHTML,HEAD={word:$('hw').textContent,cite:$('hc').textContent,gift:$('hg').textContent};
+function showHead(){
+ const h=head||HEAD;
+ if(head)$('hw').textContent=h.word;else $('hw').innerHTML=HW;
+ $('hc').textContent=h.cite;$('hg').textContent=h.gift;
+ $('hw').hidden=!h.word;$('hg').hidden=!h.gift;$('edhead').textContent=h.word||h.cite||h.gift?'수정':'말씀 넣기';
+}
 // LA 일정도 visits 에 memberId 'trip' 한 건으로 저장한다
 const LA='America/Los_Angeles';
 const trip=()=>visits.find(v=>v.memberId==='trip');
@@ -368,7 +378,7 @@ function render(){
  const at=['#calendar','#prayer','#quiet','#report'].includes(location.hash)?location.hash:'#people';
  for(const a of $('nav').children)a.getAttribute('href')===at?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
  const ready=got.m&&got.v;
- $('add').disabled=!ready||!!fail;$('keep').hidden=!local||(!user&&(!ready||!!fail));
+ showHead();$('add').disabled=$('edhead').disabled=!ready||!!fail;$('keep').hidden=!local||(!user&&(!ready||!!fail));
  $('how').textContent=user?`${user.email} 계정으로 폰과 컴퓨터가 연동돼요.`:'기록은 이 기기에만 저장돼요. 가끔 백업해 두세요.';
  $('sync').hidden=!FB||!!user;$('bye').hidden=!user;$('out').disabled=$('in').disabled=!ready||!!fail;
  for(const b of $('sort').children)b.setAttribute('aria-pressed',b.dataset.s===sort);
@@ -555,20 +565,20 @@ const vals=()=>Object.fromEntries(F[ed.kind].map(f=>[f[0],$('f-'+f[0]).value.tri
 const dirty=()=>ed&&JSON.stringify(vals())!==ed.was;
 function say(t){$('msg').textContent=t;$('msg').hidden=!t}
 function openForm(kind,id,memberId,restore,date){
- const rec=(kind==='member'||kind==='status'?members:visits).find(x=>x.id===id);
+ const rec=kind==='head'?head:(kind==='member'||kind==='status'?members:visits).find(x=>x.id===id);
  const who=members.find(x=>x.id===memberId);
- const base=rec||(kind!=='member'?{date:date||(kind==='quiet'?here():today())}:{});
- ed={kind,id:id||'',memberId:memberId||''};
- $('dt').textContent=kind==='member'?(id?'정보 수정':'그룹원 추가'):kind==='quiet'?'개인 묵상':kind==='report'||kind==='status'?who.name+' 보고':kind==='trip'?'LA 일정':`${who?who.name+' ':''}심방 ${base.date>today()?'일정':'기록'}`;
+ const base=rec||(kind==='head'?HEAD:kind!=='member'?{date:date||(kind==='quiet'?here():today())}:{});
+ ed={kind,id:id||'',memberId:memberId||''};if(kind==='head')ed.newId='head';
+ $('dt').textContent=kind==='member'?(id?'정보 수정':'그룹원 추가'):kind==='quiet'?'개인 묵상':kind==='head'?'말씀과 설명':kind==='report'||kind==='status'?who.name+' 보고':kind==='trip'?'LA 일정':`${who?who.name+' ':''}심방 ${base.date>today()?'일정':'기록'}`;
  $('fields').innerHTML=(kind==='visit'&&!who?`<label class="wide">누구<select id="f-who" required><option value="">선택해 주세요</option>${[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`:'')+F[kind].map(([k,l,t,w,p])=>`${kind==='member'&&G[k]?`<h3>${G[k]}</h3>`:''}<label${w?' class="wide"':''}>${l}${t==='area'?`<textarea id="f-${k}" placeholder="${p}"></textarea>`:`<input id="f-${k}" type="${t}" placeholder="${p}"${k==='name'||k==='date'||k==='until'?' required':''}>`}</label>${kind==='visit'&&k==='time'?'<p class="wide la" id="la" role="status" hidden></p>':''}`).join('');
  for(const f of F[kind])$('f-'+f[0]).value=base[f[0]]??'';
  ed.was=JSON.stringify(vals());ed.warned=false;
  if(restore)for(const f of F[kind])$('f-'+f[0]).value=restore[f[0]]??'';
  showLa();
  $('fields').classList.toggle('duo',kind!=='member');
- $('del').hidden=!id||kind==='report'||kind==='status';$('cancel').textContent='취소';say('');
+ $('del').hidden=!id||kind==='head'||kind==='report'||kind==='status';$('cancel').textContent='취소';say('');
  if(!$('dlg').open)$('dlg').showModal();
- $('dlg').scrollTop=0;$(id||date?'dt':{member:'f-name',visit:'f-note',quiet:'f-word',trip:'f-date'}[kind]).focus({preventScroll:true});
+ $('dlg').scrollTop=0;$(id||date?'dt':{member:'f-name',visit:'f-note',quiet:'f-word',trip:'f-date',head:'f-word'}[kind]).focus({preventScroll:true});
 }
 function closeForm(force){
  if(busy)return;
@@ -617,6 +627,7 @@ $('dlg').addEventListener('cancel',e=>{e.preventDefault();closeForm()});
 // 일부 브라우저는 Esc를 두 번 누르면 창을 강제로 닫는다
 $('dlg').addEventListener('close',()=>{if(ed&&!busy&&!$('dlg').open)ed=null});
 $('add').addEventListener('click',()=>openForm('member'));
+$('edhead').addEventListener('click',()=>openForm('head',head?'head':'','head'));
 $('detail').addEventListener('click',async e=>{
  const g=e.target.closest('[data-tab]');if(g){tab=g.dataset.tab;render();$('detail').querySelector('.tabs [aria-pressed=true]').focus({preventScroll:true});return}
  const b=e.target.closest('[data-do]');if(!b)return;const id=$('detail').dataset.id;
@@ -658,7 +669,7 @@ function cloudDb(){
   if(!navigator.onLine||!pause){p.catch(oops);return}
   if(!await Promise.race([p.then(()=>1),new Promise(k=>setTimeout(k,pause,0))])){pause=0;p.catch(oops)}
  };
- const all=()=>{const o=L=>Object.fromEntries(L.map(x=>[x.id,body(x)]));return {members:o(members),visits:o(visits)}};
+ const all=()=>{const o=L=>Object.fromEntries(L.map(x=>[x.id,body(x)]));return {members:o(members),visits:o(head?[...visits,head]:visits)}};
  return {all,swap:d=>{
    const old=all(),ops=[];
    for(const c of ['members','visits']){
@@ -768,7 +779,7 @@ async function go(){
   calm(()=>{render();resume()});
  },()=>{clearTimeout(timer);fail='기록과의 연결이 끊어졌어요. 페이지를 새로 열어 주세요.';render()});
  sub('members','m',x=>members=x);
- sub('visits','v',x=>visits=x);
+ sub('visits','v',x=>{head=x.find(v=>v.id==='head')||null;visits=x.filter(v=>v.id!=='head')});
 }
 if(hot?.ready)hot.ready(boot);else boot(hot?.data);
 }
