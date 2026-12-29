@@ -246,11 +246,11 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // [저장 이름, 화면 이름, 입력 종류, 전체 너비 여부, 예시]
 const F={
- member:[['name','이름','text',0,''],['phone','연락처','tel',0,'010-0000-0000'],
+ member:[['name','이름','text',0,''],['phone','연락처','tel',0,'010-0000-0000'],['duty','현재 직분','pick',0,''],
   ['avail','심방 가능 시각','area',1,'예: 평일 저녁 7시 이후, 토요일 오전'],['wants','나누고 싶은 얘기·애로사항','area',1,''],
   ['now','현재 상태','text',0,'예: 재학, 군 복무'],['plan','2027년 계획','text',0,''],
   ['birth','생년월일','text',0,'예: 2005-03-12'],['gender','성별','text',0,''],['gi','기수','text',0,'예: 45기'],['job','학교·직장, 전공','text',0,''],
-  ['team','2026년 소속','text',0,'예: 1교구 2팀 3그룹'],['worship','예배 구분','text',0,''],['grade','출석등급','text',0,''],['role','직분','text',0,''],['plt','PLT','text',0,''],
+  ['team','2026년 소속','text',0,'예: 1교구 2팀 3그룹'],['worship','예배 구분','text',0,''],['grade','출석등급','text',0,''],['role','2026년 직분','text',0,''],['plt','PLT','text',0,''],
   ['address','사는 곳','text',0,''],['family','가족','text',1,''],['faith','신앙생활·섬김','text',1,''],
   ['opinion','2026년 리더 소견','area',1,''],['prev','소견 작성자','text',1,'이름, 연락처']],
  visit:[['date','날짜','date',0,''],['time','시간','time',0,''],['place','장소·방법','text',1,'예: 집, 카페, 전화'],['prep','물어볼 것','area',1,'만나기 전에 준비한 질문'],['note','특이사항','area',1,'나눈 이야기, 근황, 기억할 점'],['prayer','기도제목','area',1,'한 줄에 하나씩 적으면 따로 체크할 수 있어요']],
@@ -317,6 +317,8 @@ const last=id=>of(id).find(isDone);
 day=today();ym=day.slice(0,7);
 const curId=()=>location.hash.startsWith('#m-')?location.hash.slice(3):'';
 
+// 현재 직분: 고르지 않으면 그룹원
+const DUTY=['그룹원','PLT 수강생','PLT 리더','새큼터 새큼이','새큼터 리더','부서장','새가족'];
 const G={name:'기본 정보',avail:'심방 준비',now:'근황과 신상',team:'교회',address:'생활',opinion:'리더 소견'};
 const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const I={back:ic('M15 5l-7 7 7 7'),call:ic('M6 3h3l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z'),sms:ic('M4 5h16v11H10l-5 4v-4H4z'),copy:ic('M9 9h11v11H9zM5 15H4V4h11v1')};
@@ -361,6 +363,8 @@ $('detail').addEventListener('input',e=>{
 });
 $('detail').addEventListener('focusout',e=>{if(e.target.id==='memo')saveMemo($('detail').dataset.id)});
 
+// 2027년이 되면 적어 둔 2027년 계획을 현재 상태로, 전에 적은 상태는 2026년 상태로 부른다 (계획이 비어 있으면 그대로)
+const title=(k,l,m)=>today()>='2027'&&m?.plan&&{now:'2026년 상태',plan:'현재 상태'}[k]||l;
 function panes(m){
  if(tab==='memo')return `<label>내 메모<textarea id="memo" placeholder="직접 느낀 점, 기억할 점을 자유롭게 적어 주세요">
 ${esc(memo[m.id]??m.note??'')}</textarea></label><p class="hint" id="memo-s" role="status">${m.id in memo?'아직 저장되지 않은 내용이 있어요.<button data-do="memo">다시 저장</button>':'쓰고 나면 자동으로 저장돼요.'}</p>`;
@@ -369,7 +373,7 @@ ${esc(memo[m.id]??m.note??'')}</textarea></label><p class="hint" id="memo-s" rol
  if(tab==='info'){
   let g='',out=[];
   for(const [k,l] of F.member){if(G[k])g=G[k];if(['name','phone','avail','wants','opinion','prev'].includes(k)||!m[k])continue;
-   if(out.at(-1)?.g!==g)out.push({g,r:''});out.at(-1).r+=`<div><dt>${l}</dt><dd>${esc(m[k])}</dd></div>`}
+   if(out.at(-1)?.g!==g)out.push({g,r:''});out.at(-1).r+=`<div><dt>${title(k,l,m)}</dt><dd>${esc(m[k])}</dd></div>`}
   return out.map(x=>`<section class="grp"><h3>${x.g}</h3><dl>${x.r}</dl></section>`).join('')||'<div class="empty"><b>아직 상세 정보가 없어요</b>오른쪽 위 수정에서 채울 수 있어요.</div>';
  }
  return (m.avail||m.wants?`<div class="ready">${m.avail?`<div><h4>심방 가능 시각</h4><p class="pre">${esc(m.avail)}</p></div>`:''}${m.wants?`<div><h4>나누고 싶은 얘기·애로사항</h4><p class="pre">${esc(m.wants)}</p></div>`:''}</div>`:'')
@@ -396,7 +400,7 @@ function render(){
  const L=sorted(),sel=members.find(m=>m.id===curId()),m=sel||L[0];
  document.body.className=sel?'open':'';
  $('list').innerHTML=L.map(x=>{const v=last(x.id),nx=of(x.id).filter(isPlan).pop(),on=m&&x.id===m.id;
-  return `<a class="row${on?' on':''}" href="#m-${esc(x.id)}"${on?' aria-current="true"':''}>${face(x.name)}<div><b>${esc(x.name)}</b><p>${esc([x.gi,x.now||x.job].filter(Boolean).join(' · ')||x.phone||'정보 없음')}</p></div><span class="ago">${v?ago(v.date):'기록 없음'}${nx?`<small>${ago(nx.date)} 예정</small>`:''}</span></a>`}).join('')||'<p class="empty">검색 결과가 없어요.</p>';
+  return `<a class="row${on?' on':''}" href="#m-${esc(x.id)}"${on?' aria-current="true"':''}>${face(x.name)}<div><b>${esc(x.name)}</b><p>${esc([x.gi,x.duty||DUTY[0]].filter(Boolean).join(' · '))}</p></div><span class="ago">${v?ago(v.date):'기록 없음'}${nx?`<small>${ago(nx.date)} 예정</small>`:''}</span></a>`}).join('')||'<p class="empty">검색 결과가 없어요.</p>';
  if(!m){$('detail').innerHTML='';return}
  // 메모를 쓰는 중에는 다시 그리지 않는다 (한글 조합과 커서 유지)
  if(tab==='memo'&&document.activeElement?.id==='memo'&&$('detail').dataset.id===m.id)return;
@@ -450,7 +454,8 @@ function calendar(){
   cells+=`<button data-day="${iso}" data-k="${iso}" class="${away(iso)?'trip ':''}${iso===T?'now ':''}${(gap+d)%7===1?'sun':''}" aria-pressed="${iso===day}" aria-label="${esc([short(iso),...(away(iso)?['LA에 있는 날']:[]),...c.map(x=>x[1]+' '+x[2])].join(', '))}"${d===1&&gap?` style="grid-column:${gap+1}"`:''}><b>${d}</b>${c.slice(0,2).map(x=>`<span class="chip ${x[0]}">${esc(x[1])}</span>`).join('')}${c.length>2?`<span class="more">+${c.length-2}</span>`:''}</button>`;
  }
  const tr=trip(),E=onDay(day),B=members.filter(m=>bornOn(m,day)),to=day>=T?day:T;
- const free=members.filter(m=>!of(m.id).some(isPlan)).sort((a,b)=>(last(a.id)?.date||'').localeCompare(last(b.id)?.date||'')||String(a.name).localeCompare(String(b.name),'ko'));
+ // 심방은 주 단위라, 고른 날이 있는 주(월~일)에 심방했거나 일정이 있는 사람은 뺀다
+ const wk=monday(to),free=members.filter(m=>!of(m.id).some(v=>(isDone(v)||isPlan(v))&&monday(v.date)===wk)).sort((a,b)=>(last(a.id)?.date||'').localeCompare(last(b.id)?.date||'')||String(a.name).localeCompare(String(b.name),'ko'));
  const cnt=visits.filter(v=>String(v.date).startsWith(ym)&&mem(v.memberId));
  paint(`<div class="head"><div class="line"><div><h1>${Y}년 ${M}월</h1><p>예정 ${cnt.filter(isPlan).length}번, 다녀옴 ${cnt.filter(isDone).length}번</p></div><div class="mv"><button data-mv="-1" data-k="prev" aria-label="이전 달">${ic('M15 5l-7 7 7 7')}</button><button data-mv="0" data-k="today">오늘</button><button data-mv="1" data-k="next" aria-label="다음 달">${ic('M9 5l7 7-7 7')}</button></div></div></div>
  <div class="cols"><div><div class="days">${[...'일월화수목금토'].map(x=>`<i>${x}</i>`).join('')}${cells}</div><div class="key"><span class="chip plan">예정</span><span class="chip done">다녀옴</span><span class="chip born">생일</span>${tr?'<span class="chip trip">LA</span>':''}</div></div>
@@ -459,7 +464,7 @@ function calendar(){
  ${E.map(v=>{const m=mem(v.memberId);return `<div class="ev">${face(m.name)}<div><a href="#m-${esc(m.id)}">${esc(m.name)}</a><p>${esc([clock(v.time)||(isDone(v)?'':'시간 미정'),v.place,isDone(v)?'다녀옴':isPlan(v)?'예정':'기록 필요'].filter(Boolean).join(' · '))}</p>${isPlan(v)&&laNote(v.date,v.time)?`<p class="la">${esc(laNote(v.date,v.time))}</p>`:''}</div><button data-edit="${esc(v.id)}" data-k="e-${esc(v.id)}">${isDone(v)||v.date>T?'수정':'기록하기'}</button></div>${isPlan(v)?`<div class="send"><a class="btn" href="${esc(gcal(v))}" target="_blank" rel="noopener">구글 캘린더에 추가</a>${dl?`<button data-ics="${esc(v.id)}" data-k="i-${esc(v.id)}">아이폰·삼성 캘린더</button>`:''}</div>`:''}`}).join('')}
  ${E.length||B.length?'':'<p class="hint" style="margin-top:6px">일정이 없어요.</p>'}
  <button class="main wide1" data-new="" data-k="new">${day>=T?'이 날 심방 잡기':'이 날 심방 기록 추가'}</button>
- <h2>아직 일정이 없는 사람</h2>${free.length?`<p class="hint">이름을 누르면 ${short(to)}로 일정을 잡아요.</p><div class="free">${free.map(m=>{const l=last(m.id);return `<button data-new="${esc(m.id)}" data-k="n-${esc(m.id)}">${esc(m.name)}<small>${esc(m.avail?'가능: '+m.avail:l?'마지막 심방 '+ago(l.date):'심방 기록 없음')}</small></button>`}).join('')}</div>`:'<p class="hint">모두 일정이 잡혀 있어요.</p>'}
+ <h2>아직 일정이 없는 사람</h2>${free.length?`<p class="hint">${wk===monday()?'이번 주':short(wk)+'부터 일요일까지'} 기준이에요. 이름을 누르면 ${short(to)}로 일정을 잡아요.</p><div class="free">${free.map(m=>{const l=last(m.id);return `<button data-new="${esc(m.id)}" data-k="n-${esc(m.id)}">${esc(m.name)}<small>${esc(m.avail?'가능: '+m.avail:l?'마지막 심방 '+ago(l.date):'심방 기록 없음')}</small></button>`}).join('')}</div>`:`<p class="hint">${wk===monday()?'이번 주는':'이 주는'} 모두 심방했거나 일정이 있어요.</p>`}
  ${tr?'':'<button class="wide1" data-trip="" data-k="trip">LA 일정 추가</button>'}
  </div></div>`);
 }
@@ -489,7 +494,7 @@ function quiet(){
 }
 
 // ---- 심방 보고: 심방 기록마다 report 칸에 저장하고, 복사해서 직접 보낸다 ----
-const monday=()=>{const n=num(today());return new Date((n-(n+3)%7)*864e5).toISOString().slice(0,10)};
+const monday=(day=today())=>{const n=num(day);return new Date((n-(n+3)%7)*864e5).toISOString().slice(0,10)};
 const reported=()=>visits.filter(v=>mem(v.memberId)&&isDone(v)&&(v.report||v.date>=monday())).sort((a,b)=>String(a.date+a.time).localeCompare(String(b.date+b.time)));
 // 아직 심방 전인 사람의 상황은 그룹원 카드에 적어 두고, 쓴 주에만 보여 준다
 const fresh=m=>m.report&&m.reportOn>=monday()?m.report:'';
@@ -615,7 +620,7 @@ function openForm(kind,id,memberId,restore,date){
  const base=kind==='attset'?{me:rec?.me,tpl:rec?.tpl||TPL}:rec||(kind==='head'?HEAD:kind!=='member'?{date:date||(kind==='quiet'?here():today())}:{});
  ed={kind,id:id||'',memberId:memberId||''};if(kind==='head'||kind==='attset')ed.newId=kind;
  $('dt').textContent=kind==='member'?(id?'정보 수정':'그룹원 추가'):kind==='quiet'?'개인 묵상':kind==='head'?'말씀과 설명':kind==='attset'?'참석 보고 고치기':kind==='report'||kind==='status'?who.name+' 보고':kind==='trip'?'LA 일정':`${who?who.name+' ':''}심방 ${base.date>today()?'일정':'기록'}`;
- $('fields').innerHTML=(kind==='visit'&&!who?`<label class="wide">누구<select id="f-who" required><option value="">선택해 주세요</option>${[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`:'')+F[kind].map(([k,l,t,w,p])=>`${kind==='member'&&G[k]?`<h3>${G[k]}</h3>`:''}${kind==='visit'&&k==='note'?`<div class="wide" id="att" role="group" aria-label="예배 참석" hidden><span class="lab">예배 참석</span><div class="chk two">${WOR.map(([p,n,add])=>`<button type="button" data-p="${p}" aria-pressed="false"><span>${n}<small>${esc(short(satOn(add)))}</small></span></button>`).join('')}</div></div>`:''}<label${w?' class="wide"':''}>${l}${t==='area'?`<textarea id="f-${k}" placeholder="${p}"></textarea>`:`<input id="f-${k}" type="${t}" placeholder="${p}"${k==='name'||k==='date'||k==='until'?' required':''}>`}</label>${kind==='visit'&&k==='time'?'<p class="wide la" id="la" role="status" hidden></p>':''}`).join('');
+ $('fields').innerHTML=(kind==='visit'&&!who?`<label class="wide">누구<select id="f-who" required><option value="">선택해 주세요</option>${[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`:'')+F[kind].map(([k,l,t,w,p])=>`${kind==='member'&&G[k]?`<h3>${G[k]}</h3>`:''}${kind==='visit'&&k==='note'?`<div class="wide" id="att" role="group" aria-label="예배 참석" hidden><span class="lab">예배 참석</span><div class="chk two">${WOR.map(([p,n,add])=>`<button type="button" data-p="${p}" aria-pressed="false"><span>${n}<small>${esc(short(satOn(add)))}</small></span></button>`).join('')}</div></div>`:''}<label${w?' class="wide"':''}>${kind==='member'?title(k,l,rec):l}${t==='area'?`<textarea id="f-${k}" placeholder="${p}"></textarea>`:t==='pick'?`<select id="f-${k}">${DUTY.map((x,i)=>`<option value="${i?x:''}">${x}</option>`).join('')}</select>`:`<input id="f-${k}" type="${t}" placeholder="${p}"${k==='name'||k==='date'||k==='until'?' required':''}>`}</label>${kind==='visit'&&k==='time'?'<p class="wide la" id="la" role="status" hidden></p>':''}`).join('');
  for(const f of F[kind])$('f-'+f[0]).value=base[f[0]]??'';
  ed.was=JSON.stringify(vals());ed.warned=false;
  if(restore)for(const f of F[kind])$('f-'+f[0]).value=restore[f[0]]??'';
