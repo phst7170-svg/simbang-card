@@ -50,6 +50,8 @@ aside .head{padding:22px 20px 16px;position:sticky;top:0;z-index:2}
 #list{padding:8px 8px 32px}
 .row{display:flex;align-items:center;gap:14px;padding:12px;min-height:72px;border-radius:14px;color:inherit;text-decoration:none}
 .row:hover,.row.on{background:var(--rose)}
+.row{position:relative;isolation:isolate}.row a{color:inherit;text-decoration:none}.row a::after{content:"";position:absolute;inset:0;border-radius:14px}.row a:focus-visible{outline:0}.row a:focus-visible::after{outline:3px solid var(--act)}
+.row p{display:flex;align-items:center}.duty{position:relative;z-index:1;display:inline-flex;align-items:center;color:var(--act)}.duty::after{content:"▾";position:absolute;right:6px;pointer-events:none}.duty select{appearance:none;-webkit-appearance:none;width:auto;field-sizing:content;min-height:44px;margin:-10px 0;padding:0 24px 0 5px;border:0;background:none;color:inherit;font-size:16px;font-weight:600;cursor:pointer}.duty option{color:var(--ink);background:var(--bg)}
 .row div{flex:1}
 .row b{display:block;font-size:17px;font-weight:600;line-height:1.4}
 .row p{color:var(--soft);font-size:14px;line-height:1.45}
@@ -318,7 +320,8 @@ day=today();ym=day.slice(0,7);
 const curId=()=>location.hash.startsWith('#m-')?location.hash.slice(3):'';
 
 // 현재 직분: 고르지 않으면 그룹원
-const DUTY=['그룹원','PLT 수강생','PLT 리더','새큼터 새큼이','새큼터 리더','부서장','새가족'];
+const DUTY=['그룹원','PLT 수강생','PLT 리더','새큼터 새큼이','새큼터 리더','부서장','새가족 리더','새가족','래사랑','군지체'];
+const dutyOpts=v=>DUTY.map((x,i)=>`<option value="${i?x:''}"${(v||'')===(i?x:'')?' selected':''}>${x}</option>`).join('');
 const G={name:'기본 정보',avail:'심방 준비',now:'근황과 신상',team:'교회',address:'생활',opinion:'리더 소견'};
 const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const I={back:ic('M15 5l-7 7 7 7'),call:ic('M6 3h3l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z'),sms:ic('M4 5h16v11H10l-5 4v-4H4z'),copy:ic('M9 9h11v11H9zM5 15H4V4h11v1')};
@@ -399,8 +402,9 @@ function render(){
  if(at!=='#people'){document.body.className='view';at==='#calendar'?calendar():at==='#prayer'?prayers():at==='#quiet'?quiet():reports();return}
  const L=sorted(),sel=members.find(m=>m.id===curId()),m=sel||L[0];
  document.body.className=sel?'open':'';
- $('list').innerHTML=L.map(x=>{const v=last(x.id),nx=of(x.id).filter(isPlan).pop(),on=m&&x.id===m.id;
-  return `<a class="row${on?' on':''}" href="#m-${esc(x.id)}"${on?' aria-current="true"':''}>${face(x.name)}<div><b>${esc(x.name)}</b><p>${esc([x.gi,x.duty||DUTY[0]].filter(Boolean).join(' · '))}</p></div><span class="ago">${v?ago(v.date):'기록 없음'}${nx?`<small>${ago(nx.date)} 예정</small>`:''}</span></a>`}).join('')||'<p class="empty">검색 결과가 없어요.</p>';
+ // 직분을 고르는 중에는 다시 그리지 않는다
+ if(!document.activeElement?.dataset.duty)$('list').innerHTML=L.map(x=>{const v=last(x.id),nx=of(x.id).filter(isPlan).pop(),on=m&&x.id===m.id;
+  return `<div class="row${on?' on':''}">${face(x.name)}<div><b><a href="#m-${esc(x.id)}"${on?' aria-current="true"':''}>${esc(x.name)}</a></b><p>${x.gi?esc(x.gi)+' ·':''}<span class="duty"><select data-duty="${esc(x.id)}" aria-label="${esc(x.name)} 직분">${dutyOpts(x.duty)}</select></span></p></div><span class="ago">${v?ago(v.date):'기록 없음'}${nx?`<small>${ago(nx.date)} 예정</small>`:''}</span></div>`}).join('')||'<p class="empty">검색 결과가 없어요.</p>';
  if(!m){$('detail').innerHTML='';return}
  // 메모를 쓰는 중에는 다시 그리지 않는다 (한글 조합과 커서 유지)
  if(tab==='memo'&&document.activeElement?.id==='memo'&&$('detail').dataset.id===m.id)return;
@@ -620,7 +624,7 @@ function openForm(kind,id,memberId,restore,date){
  const base=kind==='attset'?{me:rec?.me,tpl:rec?.tpl||TPL}:rec||(kind==='head'?HEAD:kind!=='member'?{date:date||(kind==='quiet'?here():today())}:{});
  ed={kind,id:id||'',memberId:memberId||''};if(kind==='head'||kind==='attset')ed.newId=kind;
  $('dt').textContent=kind==='member'?(id?'정보 수정':'그룹원 추가'):kind==='quiet'?'개인 묵상':kind==='head'?'말씀과 설명':kind==='attset'?'참석 보고 고치기':kind==='report'||kind==='status'?who.name+' 보고':kind==='trip'?'LA 일정':`${who?who.name+' ':''}심방 ${base.date>today()?'일정':'기록'}`;
- $('fields').innerHTML=(kind==='visit'&&!who?`<label class="wide">누구<select id="f-who" required><option value="">선택해 주세요</option>${[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`:'')+F[kind].map(([k,l,t,w,p])=>`${kind==='member'&&G[k]?`<h3>${G[k]}</h3>`:''}${kind==='visit'&&k==='note'?`<div class="wide" id="att" role="group" aria-label="예배 참석" hidden><span class="lab">예배 참석</span><div class="chk two">${WOR.map(([p,n,add])=>`<button type="button" data-p="${p}" aria-pressed="false"><span>${n}<small>${esc(short(satOn(add)))}</small></span></button>`).join('')}</div></div>`:''}<label${w?' class="wide"':''}>${kind==='member'?title(k,l,rec):l}${t==='area'?`<textarea id="f-${k}" placeholder="${p}"></textarea>`:t==='pick'?`<select id="f-${k}">${DUTY.map((x,i)=>`<option value="${i?x:''}">${x}</option>`).join('')}</select>`:`<input id="f-${k}" type="${t}" placeholder="${p}"${k==='name'||k==='date'||k==='until'?' required':''}>`}</label>${kind==='visit'&&k==='time'?'<p class="wide la" id="la" role="status" hidden></p>':''}`).join('');
+ $('fields').innerHTML=(kind==='visit'&&!who?`<label class="wide">누구<select id="f-who" required><option value="">선택해 주세요</option>${[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`:'')+F[kind].map(([k,l,t,w,p])=>`${kind==='member'&&G[k]?`<h3>${G[k]}</h3>`:''}${kind==='visit'&&k==='note'?`<div class="wide" id="att" role="group" aria-label="예배 참석" hidden><span class="lab">예배 참석</span><div class="chk two">${WOR.map(([p,n,add])=>`<button type="button" data-p="${p}" aria-pressed="false"><span>${n}<small>${esc(short(satOn(add)))}</small></span></button>`).join('')}</div></div>`:''}<label${w?' class="wide"':''}>${kind==='member'?title(k,l,rec):l}${t==='area'?`<textarea id="f-${k}" placeholder="${p}"></textarea>`:t==='pick'?`<select id="f-${k}">${dutyOpts()}</select>`:`<input id="f-${k}" type="${t}" placeholder="${p}"${k==='name'||k==='date'||k==='until'?' required':''}>`}</label>${kind==='visit'&&k==='time'?'<p class="wide la" id="la" role="status" hidden></p>':''}`).join('');
  for(const f of F[kind])$('f-'+f[0]).value=base[f[0]]??'';
  ed.was=JSON.stringify(vals());ed.warned=false;
  if(restore)for(const f of F[kind])$('f-'+f[0]).value=restore[f[0]]??'';
@@ -682,6 +686,13 @@ $('dlg').addEventListener('cancel',e=>{e.preventDefault();closeForm()});
 // 일부 브라우저는 Esc를 두 번 누르면 창을 강제로 닫는다
 $('dlg').addEventListener('close',()=>{if(ed&&!busy&&!$('dlg').open)ed=null});
 $('add').addEventListener('click',()=>openForm('member'));
+$('list').addEventListener('change',async e=>{
+ const s=e.target,m=mem(s.dataset.duty);if(!m)return;
+ const old=m.duty||'',duty=s.value,put=v=>db.doc('members/'+m.id).update({duty:v});s.blur();
+ try{await put(duty);toast(`${m.name}: ${duty||DUTY[0]}`,()=>put(old))}catch{render();toast('저장하지 못했어요. 잠시 뒤 다시 골라 주세요.')}
+});
+// 고르는 동안 미뤄 둔 화면을 그린다
+$('list').addEventListener('focusout',e=>{if(e.target.dataset.duty)setTimeout(render)});
 $('edhead').addEventListener('click',()=>openForm('head',head?'head':'','head'));
 $('detail').addEventListener('click',async e=>{
  const g=e.target.closest('[data-tab]');if(g){tab=g.dataset.tab;render();$('detail').querySelector('.tabs [aria-pressed=true]').focus({preventScroll:true});return}
