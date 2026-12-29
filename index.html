@@ -201,6 +201,7 @@ input[type=date],input[type=time],input[type=search]{-webkit-appearance:none;app
 input::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
 aside::before{content:"";display:block;position:sticky;top:0;height:var(--top);background:var(--wine);z-index:3}
 aside .head{position:static;padding:22px 20px 4px}aside .find{position:sticky;top:var(--top);padding:12px 20px 14px}.find #q{margin-top:0}
+.att{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:28px}.pr .att>.line{margin-top:18px;justify-content:space-between}.att .line b{font-size:17px}.att .line p{font-size:15px;color:var(--soft)}.chk{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:10px}.chk button{padding:8px 6px;font-size:16px;color:var(--ink)}.chk [aria-pressed=true]{background:var(--act);color:var(--onact)}.chk [aria-pressed=true]::before{content:"✓"}.chk.two{grid-template-columns:repeat(2,minmax(0,1fr))}.chk small{display:block;font-weight:400;font-size:14px}.lab{font-size:15px;font-weight:600;color:var(--soft)}
 blockquote{margin:14px 0 0;font-size:15px;line-height:1.65}blockquote b{color:var(--rib);font-weight:600}
 cite{display:block;font-style:normal;font-size:14px;color:#ffdbe2;margin-top:4px}blockquote p{white-space:pre-line;overflow-wrap:anywhere}#edhead{margin-left:auto;flex:none;background:#ffffff1f;color:#fff;font-size:14px;padding:0 14px;min-height:44px}.gift{text-wrap:balance;font-size:14px;color:#ffdbe2;margin-top:10px;padding-top:10px;border-top:1px solid #ffffff2e}#view .head{padding-top:calc(18px + var(--top))}
 .bar1{padding-top:calc(6px + var(--top))}.tabs{top:calc(56px + var(--top))}
@@ -508,12 +509,38 @@ ${v.note||''}
 
 🙏 기도제목
 ${lines(v).map(t=>'- '+t).join('\n')}`};
+// ---- 예배 참석: 가장 최근 토 · 일을 visits 에 memberId 'att' 한 건으로 저장한다 ----
+const WOR=[['sat','뉴송',0],['sun','주일5부',1]];
+const satOn=add=>{const n=num(today());return new Date((n-(n+5)%7+add)*864e5).toISOString().slice(0,10)};
+const attOf=()=>visits.find(v=>v.id==='att-'+satOn(0));
+const byName=()=>[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko'));
+const came=k=>byName().filter(m=>attOf()?.[k]?.includes(m.id));
+const attText=()=>'[2그룹 예배 참석 보고]\n\n'+WOR.map(([k,name,add])=>{const L=came(k);return `▪ ${name} ${short(satOn(add))}\nTotal ${L.length}명${L.length?'\n'+L.map(m=>m.name).join(', '):''}`}).join('\n\n');
+const attBox=()=>members.length?`<section class="att"><h3>예배 참석</h3>${WOR.map(([k,name,add])=>`<div class="line"><div><b>${name}</b><p>${esc(short(satOn(add)))}</p></div><b>Total ${came(k).length}명</b></div><div class="chk" role="group" aria-label="${name} 참석">${byName().map(m=>`<button data-att="${k}" data-m="${esc(m.id)}" data-k="att-${k}-${esc(m.id)}" aria-pressed="${!!attOf()?.[k]?.includes(m.id)}">${esc(m.name)}</button>`).join('')}</div>`).join('')}<button class="wide1 one" style="margin-top:18px" data-ac="1" data-k="ac">${I.copy}참석 보고 복사</button></section>`:'';
+// 여러 명을 빠르게 눌러도 빠지지 않게 화면부터 바꾸고 저장한다
+async function attSave(id,want){
+ const day=satOn(0),old=attOf(),v={sat:[],sun:[],...old,id:'att-'+day,memberId:'att',date:day,at:Date.now()};
+ for(const k in want)v[k]=[...v[k].filter(x=>x!==id),...(want[k]?[id]:[])];
+ visits=[...visits.filter(x=>x!==old),v];render();
+ try{await db.doc('visits/'+v.id).set(body(v))}
+ catch(e){visits=[...visits.filter(x=>x.id!==v.id),...(old?[old]:[])];render();throw e}
+}
+const attend=(k,id)=>attSave(id,{[k]:!attOf()?.[k]?.includes(id)}).catch(()=>toast('저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'));
+// 심방 기록 창의 체크 칸: 심방 날짜와 상관없이 보고 탭과 같은 주말, 같은 기록을 쓴다
+const picks=()=>$('att')&&!$('att').hidden?Object.fromEntries([...$('att').querySelectorAll('button')].map(b=>[b.dataset.p,b.getAttribute('aria-pressed')==='true'])):null;
+function showAtt(){
+ const a=$('att'),id=ed.memberId;if(!a)return;
+ a.hidden=!id;if(!id||ed.attFor===id)return;
+ ed.attFor=id;
+ for(const [k] of WOR)a.querySelector(`[data-p=${k}]`).setAttribute('aria-pressed',!!attOf()?.[k]?.includes(id));
+ ed.attWas=JSON.stringify(picks());
+}
 function reports(){
  const all=reported(),week=all.filter(v=>v.date>=monday()),old=all.filter(v=>v.date<monday()).reverse(),none=notYet(),ready=week.filter(v=>v.report).length+none.filter(fresh).length;
  const box=(id,name,sub,text)=>`<article><div class="line"><div><time>${esc(name)}</time><p>${esc(sub)}</p></div><button data-re="${esc(id)}" data-k="re-${esc(id)}" aria-label="${esc(name)} 보고 ${text?'수정':'쓰기'}">${text?'수정':'보고 쓰기'}</button></div>${text?`<p class="pre word">${esc(text)}</p><button class="wide1 one" data-rc="${esc(id)}" data-k="rc-${esc(id)}">${I.copy}${esc(name)} 보고 복사</button>`:''}</article>`;
  const card=v=>box(v.id,mem(v.memberId).name,[short(v.date),v.place].filter(Boolean).join(' · '),v.report);
  paint(`<div class="head"><h1>심방 보고</h1><p>이번 주 심방 ${week.length}번, 보고 ${ready}개</p></div>
- <div class="pr">${ready?`<button class="main wide1" data-ra="1" data-k="ra">이번 주 보고 전체 복사</button>`:''}
+ <div class="pr">${attBox()}${ready?`<button class="main wide1" data-ra="1" data-k="ra">이번 주 보고 전체 복사</button>`:''}
  ${week.map(card).join('')||'<div class="empty"><b>이번 주 심방 기록이 없어요</b>심방 기록을 적으면 여기에서 보고를 쓸 수 있어요.</div>'}
  ${none.length?`<h3 style="margin-top:28px">이번 주 아직 심방 전</h3>${none.map(m=>box(m.id,m.name,'심방 전',fresh(m))).join('')}`:''}
  ${old.length?`<h3 style="margin-top:28px">지난 보고</h3>${old.map(card).join('')}`:''}</div>`);
@@ -552,17 +579,21 @@ $('view').addEventListener('click',e=>{
  else if(d.q!==undefined)openForm('quiet',d.q,ME);
  else if(d.x)drop(b);
  else if(d.re){const v=visits.find(x=>x.id===d.re);if(v)openForm('report',v.id,v.memberId,v.report?null:{report:draft(v)});else if(mem(d.re))openForm('status',d.re,d.re,fresh(mem(d.re))?null:{report:draft({memberId:d.re,date:today(),place:'아직 심방 전'})})}
+ else if(d.att)attend(d.att,d.m);
+ else if(d.ac)copyText(attText(),'참석 보고를 복사했어요');
  else if(d.rc)copyText((visits.find(x=>x.id===d.rc)||mem(d.rc))?.report||'','보고를 복사했어요');
  else if(d.ra)copyText('[2그룹 심방 보고]\n\n'+[...reported().filter(v=>v.report&&v.date>=monday()).map(v=>v.report),...notYet().map(fresh).filter(Boolean)].join('\n\n──────────\n\n'),'이번 주 보고를 모두 복사했어요');
  else if(d.v)tick(b);
 });
 function showLa(){const p=$('la');if(p){p.textContent=laNote($('f-date').value,$('f-time').value);p.hidden=!p.textContent}}
 $('fields').addEventListener('input',showLa);
-$('fields').addEventListener('change',e=>{if(e.target.id==='f-who'&&ed)ed.memberId=e.target.value});
+$('fields').addEventListener('change',e=>{if(e.target.id==='f-who'&&ed)ed.memberId=e.target.value;if(ed)showAtt()});
+$('fields').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')});
 
 // ---- 입력 창 ----
 const vals=()=>Object.fromEntries(F[ed.kind].map(f=>[f[0],$('f-'+f[0]).value.trim()]));
-const dirty=()=>ed&&JSON.stringify(vals())!==ed.was;
+const moved=()=>!!picks()&&JSON.stringify(picks())!==ed.attWas;
+const dirty=()=>ed&&(JSON.stringify(vals())!==ed.was||moved());
 function say(t){$('msg').textContent=t;$('msg').hidden=!t}
 function openForm(kind,id,memberId,restore,date){
  const rec=kind==='head'?head:(kind==='member'||kind==='status'?members:visits).find(x=>x.id===id);
@@ -570,11 +601,12 @@ function openForm(kind,id,memberId,restore,date){
  const base=rec||(kind==='head'?HEAD:kind!=='member'?{date:date||(kind==='quiet'?here():today())}:{});
  ed={kind,id:id||'',memberId:memberId||''};if(kind==='head')ed.newId='head';
  $('dt').textContent=kind==='member'?(id?'정보 수정':'그룹원 추가'):kind==='quiet'?'개인 묵상':kind==='head'?'말씀과 설명':kind==='report'||kind==='status'?who.name+' 보고':kind==='trip'?'LA 일정':`${who?who.name+' ':''}심방 ${base.date>today()?'일정':'기록'}`;
- $('fields').innerHTML=(kind==='visit'&&!who?`<label class="wide">누구<select id="f-who" required><option value="">선택해 주세요</option>${[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`:'')+F[kind].map(([k,l,t,w,p])=>`${kind==='member'&&G[k]?`<h3>${G[k]}</h3>`:''}<label${w?' class="wide"':''}>${l}${t==='area'?`<textarea id="f-${k}" placeholder="${p}"></textarea>`:`<input id="f-${k}" type="${t}" placeholder="${p}"${k==='name'||k==='date'||k==='until'?' required':''}>`}</label>${kind==='visit'&&k==='time'?'<p class="wide la" id="la" role="status" hidden></p>':''}`).join('');
+ $('fields').innerHTML=(kind==='visit'&&!who?`<label class="wide">누구<select id="f-who" required><option value="">선택해 주세요</option>${[...members].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>`:'')+F[kind].map(([k,l,t,w,p])=>`${kind==='member'&&G[k]?`<h3>${G[k]}</h3>`:''}${kind==='visit'&&k==='note'?`<div class="wide" id="att" role="group" aria-label="예배 참석" hidden><span class="lab">예배 참석</span><div class="chk two">${WOR.map(([p,n,add])=>`<button type="button" data-p="${p}" aria-pressed="false"><span>${n}<small>${esc(short(satOn(add)))}</small></span></button>`).join('')}</div></div>`:''}<label${w?' class="wide"':''}>${l}${t==='area'?`<textarea id="f-${k}" placeholder="${p}"></textarea>`:`<input id="f-${k}" type="${t}" placeholder="${p}"${k==='name'||k==='date'||k==='until'?' required':''}>`}</label>${kind==='visit'&&k==='time'?'<p class="wide la" id="la" role="status" hidden></p>':''}`).join('');
  for(const f of F[kind])$('f-'+f[0]).value=base[f[0]]??'';
  ed.was=JSON.stringify(vals());ed.warned=false;
  if(restore)for(const f of F[kind])$('f-'+f[0]).value=restore[f[0]]??'';
  showLa();
+ showAtt();
  $('fields').classList.toggle('duo',kind!=='member');
  $('del').hidden=!id||kind==='head'||kind==='report'||kind==='status';$('cancel').textContent='취소';say('');
  if(!$('dlg').open)$('dlg').showModal();
@@ -607,7 +639,10 @@ $('form').addEventListener('submit',async e=>{
  else if(kind==='trip'){if(v.until<v.date){say('귀국 날짜가 출국 날짜보다 빨라요.');return}}
  else if(kind==='quiet'){if(!v.word&&!v.note&&!v.prayer){say('말씀, 묵상, 기도제목 중 하나는 적어 주세요.');return}}
  else if(!v.note&&!v.prayer&&(v.date<today()||(v.date===today()&&!v.time))){say('특이사항이나 기도제목 중 하나는 적어 주세요. 오늘 만날 예정이라면 시간을 적어 주세요.');return}
- const ok=await work(()=>isNew?db.doc(col+'/'+id).set({...v,...(kind!=='member'?{memberId}:{}),at:Date.now()}):db.doc(col+'/'+id).update(v));
+ const ok=await work(async()=>{
+  await(isNew?db.doc(col+'/'+id).set({...v,...(kind!=='member'?{memberId}:{}),at:Date.now()}):db.doc(col+'/'+id).update(v));
+  if(moved())await attSave(memberId,picks());
+ });
  if(ok){closeForm(true);if(kind==='member'&&isNew)location.hash='m-'+id;if(kind==='visit'){tab='visit';day=v.date;ym=day.slice(0,7);render()}toast('저장했어요')}
 });
 $('del').addEventListener('click',async()=>{
